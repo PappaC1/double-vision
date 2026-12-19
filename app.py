@@ -171,101 +171,128 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     return df, meta
 
 def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
-    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    raw_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
     upper_blob = raw_text.upper()
 
+    # --- MODE A: Formgrids 'Formlines' Table ---
     if "COMING OUT TO WIN" in upper_blob or "FORM SOURCE" in upper_blob:
         form_rows = []
         current_meeting = ""
-        header_re = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})\s+(?P<venue>[A-Za-z\s]+?)\s+(?P<dist>\d{3,4})\b.*?(?P<pct>\d+(?:\.\d+)?%)\s+(?P<winner>[A-Z0-9\s\'\-\(\)\.]+)$")
-        runner_re = re.compile(r"^(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]+?)\s+(?P<source>[A-Z][A-Z0-9\s\'\-\(\)\.]+?)\s+(?P<fin>\d{1,2})\s+(?P<lbh>\d+(?:\.\d+)?)\s+(?P<dr>\d{1,2})\s+(?P<wgt>\d{2}(?:\.\d)?)$")
-        for ln in lines:
+        header_re = re.compile(
+            r"^(?P<date>\d{4}-\d{2}-\d{2})\s+(?P<venue>[A-Za-z\s]+?)\s+(?P<dist>\d{3,4})\b.*?(?P<pct>\d+(?:\.\d+)?%)\s+(?P<winner>[A-Z0-9\s\'\-\(\)\.]+)$"
+        )
+        runner_re = re.compile(
+            r"^(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,26}?)\s+"
+            r"(?:(?:\d{1,2}\s+){0,2})"
+            r"(?P<source>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,26}?)\s+"
+            r"(?P<fin>\d{1,2})\s+"
+            r"(?P<lbh>\d+(?:\.\d+)?)\s+"
+            r"(?P<dr>\d{1,2})\s+"
+            r"(?P<wgt>\d{2}(?:\.\d)?(?:\*\d+(?:\.\d)?)?)$"
+        )
+
+        for ln in raw_lines:
             hm = header_re.match(ln)
             if hm:
-                current_meeting = f"{hm.group('date')} {hm.group('venue').strip()} ({hm.group('dist')}m) — Winner: {hm.group('winner').strip()} [{hm.group('pct')}]"
+                current_meeting = (
+                    f"{hm.group('date')} {hm.group('venue').strip()} "
+                    f"({hm.group('dist')}m) — Winner: {hm.group('winner').strip()} [{hm.group('pct')}]"
+                )
                 continue
+
             rm = runner_re.match(ln)
             if rm:
+                wgt_clean = parse_float(rm.group("wgt").split("*")[0]) or 0.0
                 form_rows.append({
                     "Horse": rm.group("horse").strip(),
                     "Form Source": rm.group("source").strip(),
                     "Fin": int(rm.group("fin")),
                     "LBH": float(rm.group("lbh")),
                     "Draw": int(rm.group("dr")),
-                    "Wgt": float(rm.group("wgt")),
+                    "Wgt": wgt_clean,
                     "Ref Race": current_meeting or "-",
                 })
+
         if form_rows:
             df = pd.DataFrame(form_rows).drop_duplicates().reset_index(drop=True)
             df.insert(0, "No", range(1, len(df) + 1))
             return df, "Formgrids Formlines"
 
-    fg_card_re = re.compile(
-        r"^(?:(?P<prev>[\d\.\s\-/]+?)\s+)?(?P<no>\d{1,2})\s+"
-        r"(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,28}?)\s+"
+    # --- MODE B: Formgrids 'Racecard' (Single-line OR Multi-line Mobile Paste) ---
+    flat_blob = re.sub(r"\s+", " ", raw_text)
+    fg_stream_re = re.compile(
+        r"\b(?P<no>\d{1,2})\s+"
+        r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{2,}(?:\s+[A-Z0-9\'\-\(\)]{2,}){0,3})\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
         r"(?P<age_sex>\d{1,2}\s*[fcgshmFCGSHM])\s+"
         r"(?:(?P<equip>[A-Z]{1,3}(?:\s+[A-Z]{1,3})?)\s+)?"
         r"(?P<wgt>\d{2}(?:\.\d)?)\s+"
         r"(?P<draw>\d{1,2})\s+"
-        r"(?P<rest>.+)$"
+        r"(?P<trainer>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2})\s+"
+        r"(?P<jockey>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2}|Scratched)"
     )
-    fg_rows = []
-    for ln in lines:
-        if any(hdr in ln.upper() for hdr in ["PREVIOUS RACES", "MR (HFM)", "RACEAVG MR", "CARD A"]):
-            continue
-        m = fg_card_re.match(ln)
-        if m and int(m.group("no")) <= 24:
-            mr_val = int(m.group("mr")) if m.group("mr") else 0
-            hfm_val = m.group("hfm")
-            mr_display = f"{mr_val} ({hfm_val})" if (mr_val and hfm_val) else (str(mr_val) if mr_val else "-")
-            rest = m.group("rest").strip()
-            parts = re.split(r"\t+|\s{2,}", rest)
-            trainer, jockey = (parts[0].strip(), " ".join(parts[1:]).strip()) if len(parts) >= 2 else (rest, "-")
-            fg_rows.append({
-                "No": int(m.group("no")),
-                "Draw": m.group("draw"),
-                "Horse": re.sub(r"\s+", " ", m.group("horse")).strip(),
-                "Days": int(m.group("days")),
-                "MR": mr_val,
-                "MR (HFM)": mr_display,
-                "Wgt": m.group("wgt"),
-                "Equip": (m.group("equip") or "-").strip(),
-                "Trainer": trainer,
-                "Jockey": jockey,
-                "Odds": "-",
-                "Jockey / Trainer / Notes": f"J: {jockey} | T: {trainer}",
-            })
-    if fg_rows:
-        return pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "Formgrids Racecard"
 
-    rows = []
-    runner_pattern = re.compile(r"^(?P<no>\d{1,2})[\.\)\s]+(?P<horse>[A-Z][A-Za-z0-9\s\'\-\.&]{2,28}?)(?:\s*\((?P<draw>\d{1,2})\))?(?:\s+(?P<wgt>\d{2}(?:\.\d)?))?(?:\s+(?P<mr>\d{2,3}))?(?:\s+(?P<rest>.*))?$")
-    for line in lines:
-        if any(skip in line.upper() for skip in ["RACE ", "METRES", "TURF", "POLYTRACK", "MERIT RATED", "NO.", "HORSE"]):
+    fg_rows = []
+    for m in fg_stream_re.finditer(flat_blob):
+        no = int(m.group("no"))
+        if no < 1 or no > 24:
             continue
-        m = runner_pattern.match(line)
-        if m and int(m.group("no")) <= 24:
+        mr_val = int(m.group("mr")) if m.group("mr") else 0
+        hfm_val = m.group("hfm")
+        mr_display = f"{mr_val} ({hfm_val})" if (mr_val and hfm_val) else (str(mr_val) if mr_val else "-")
+        fg_rows.append({
+            "No": no,
+            "Draw": m.group("draw"),
+            "Horse": m.group("horse").strip(),
+            "Days": int(m.group("days")),
+            "MR": mr_val,
+            "MR (HFM)": mr_display,
+            "Wgt": m.group("wgt"),
+            "Equip": (m.group("equip") or "-").strip(),
+            "Trainer": m.group("trainer").strip(),
+            "Jockey": m.group("jockey").strip(),
+            "Odds": "-",
+            "Jockey / Trainer / Notes": f"J: {m.group('jockey').strip()} | T: {m.group('trainer').strip()}",
+        })
+
+    if len(fg_rows) >= 2:
+        df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
+        return df, "Formgrids Racecard"
+
+    # --- MODE C: Computaform PDF & Generic Racecard Fallback ---
+    rows = []
+    cf_pattern = re.compile(
+        r"^\s*(?P<no>\d{1,2})[\.\)\s]+(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,26}?)\s+"
+        r"\((?P<draw>\d{1,2})\)\s+(?P<wgt>\d{2}(?:\.\d)?)(?:\s+(?P<mr>\d{2,3}))?(?:\s+(?P<rest>.*))?$"
+    )
+    for line in raw_lines:
+        if any(skip in line.upper() for skip in ["COPYRIGHT", "FORMGRIDS", "PRIVACY", "COOKIE", "DISCLAIMER", "ADVERTISE"]):
+            continue
+        m = cf_pattern.match(line)
+        if m and 1 <= int(m.group("no")) <= 24:
             mr = int(m.group("mr")) if m.group("mr") else 0
             rest = (m.group("rest") or "").strip()
             odds_match = re.search(r"(\d+/\d+|\d+\.\d{1,2})\s*$", rest)
             rows.append({
                 "No": int(m.group("no")),
-                "Draw": m.group("draw") or "-",
+                "Draw": m.group("draw"),
                 "Horse": re.sub(r"\s+", " ", m.group("horse")).strip(),
                 "Days": "-",
                 "MR": mr,
                 "MR (HFM)": str(mr) if mr else "-",
-                "Wgt": m.group("wgt") or "-",
+                "Wgt": m.group("wgt"),
                 "Equip": "-",
                 "Trainer": "-",
                 "Jockey": "-",
                 "Odds": odds_match.group(1) if odds_match else "-",
                 "Jockey / Trainer / Notes": (rest[:odds_match.start()].strip() if odds_match else rest) or "-",
             })
+
     if not rows:
         return pd.DataFrame(), "Unknown"
+    return pd.DataFrame(rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "SA Racecard"
+
     return pd.DataFrame(rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "SA Racecard"
 st.title("🏇 Dual Racecard Hub: HK & South Africa")
 tab_hk, tab_sa = st.tabs(["🇭🇰 Hong Kong (Live HKJC)", "🇿🇦 South Africa (Parser & Formlines)"])
@@ -408,7 +435,8 @@ with tab_sa:
         if uploaded_pdf is not None and HAS_PDFPLUMBER:
             with pdfplumber.open(uploaded_pdf) as pdf:
                 selected_page = st.selectbox("Select PDF Page", list(range(1, len(pdf.pages) + 1)), key="sa_pdf_page")
-                extracted_text = pdf.pages[selected_page - 1].extract_text() or ""
+                extracted_text = pdf.pages[selected_page - 1].extract_text(layout=True) or ""
+
 
     if extracted_text.strip():
         sa_df, detected_mode = parse_sa_text(extracted_text)
@@ -447,7 +475,8 @@ with tab_sa:
                 sa_key = f"{sa_track} R{sa_race_no}"
 
             st.divider()
-            picked = st.multiselect("Top picks:", opts, default=[], key=f"hk_pick_{d_str}_{hk_venue}_{hk_race_no}")
+            sa_picked = st.multiselect("Select SA picks:", sa_opts, default=[], key=f"sa_pick_{sa_key}_{detected_mode}")
+
 
             sa_line = f"{sa_key} ({sa_date.strftime('%Y-%m-%d')}): " + (", ".join(sa_picked) if sa_picked else "None")
             sb1, sb2 = st.columns(2)
