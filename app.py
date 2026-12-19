@@ -56,7 +56,7 @@ if "sa_formlines_bank" not in st.session_state:
 
 def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     slash_date = race_date.replace("-", "/")
-        card_url = "".join([
+    card_url = "".join([
         "https://",
         "https://hkjc.com",
         f"/en-us/local/information/racecard?racedate={slash_date}&Racecourse={venue}&RaceNo={race_no}",
