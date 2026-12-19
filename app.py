@@ -310,18 +310,46 @@ with tab_hk:
                 st.warning(info)
                 return
 
-            def flag_runner(row):
-                if row["Scratched"] or row["WIN_NUM"] is None:
+         def flag_runner(row):
+                if row["Scratched"]:
                     return ""
+                badges = []
                 w, h_no = row["WIN_NUM"], row["No"]
-                if h_no in custom_targets:
-                    return f"💎 Target ≥{custom_targets[h_no]}" if w >= custom_targets[h_no] else ""
-                return "💰 Value" if (min_overlay <= w <= max_overlay) else ""
+
+                if w is not None:
+                    if h_no in custom_targets and w >= custom_targets[h_no]:
+                        badges.append(f"💎 Target ≥{custom_targets[h_no]}")
+                    elif min_overlay <= w <= max_overlay:
+                        badges.append("💰 Value")
+
+                draw_str = str(row["Draw"]).strip()
+                jockey_col = str(row["Jockey"])
+                form_match = re.search(r"\[([^\]]+)\]", jockey_col)
+                recent_form = form_match.group(1) if form_match else ""
+                has_top3 = any(pos in ["1", "2", "3"] for pos in re.split(r"[/\-\s]+", recent_form))
+
+                if draw_str.isdigit() and 1 <= int(draw_str) <= 5 and has_top3:
+                    badges.append("⚡ Edge")
+
+                return " | ".join(badges)
 
             df["Flag"] = df.apply(flag_runner, axis=1)
             with t1:
                 st.subheader(info)
                 st.caption(f"Last updated: {datetime.now().strftime('%H:%M:%S')}")
+
+            only_flagged = st.toggle("Show Only Flagged Runners (⚡ / 💰)", value=False, key="hk_only_flagged")
+            view_df = df[df["Flag"] != ""] if only_flagged else df
+            if only_flagged and view_df.empty:
+                st.info("No runners matched the current Edge / Value flags in this race.")
+                view_df = df
+
+            st.dataframe(
+                view_df[["No", "Draw", "Horse", "WIN", "PLA", "Flag", "Wgt", "Jockey", "Trainer"]],
+                use_container_width=True,
+                hide_index=True,
+            )
+
 
             st.dataframe(df[["No", "Draw", "Horse", "WIN", "PLA", "Flag", "Wgt", "Jockey", "Trainer"]], use_container_width=True, hide_index=True)
             st.divider()
