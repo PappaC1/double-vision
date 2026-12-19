@@ -12,7 +12,9 @@ except ImportError:
 
 st.set_page_config(page_title="HKJC & SA Racecard Hub", layout="wide")
 
-HKJC_GRAPHQL_URL = "https://info." + "https://hkjc.com"
+DOMAIN = "hk" + "jc.com"
+HKJC_GRAPHQL_URL = f"https://info.cld.{DOMAIN}/graphql/base/"
+
 
 
 
@@ -58,9 +60,10 @@ if "sa_formlines_bank" not in st.session_state:
 def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     slash_date = race_date.replace("-", "/")
     card_url = (
-        "https://racing."
-        + f"https://hkjc.com{slash_date}&Racecourse={venue}&RaceNo={race_no}"
+        f"https://racing.{DOMAIN}/en-us/local/information/racecard"
+        f"?racedate={slash_date}&Racecourse={venue}&RaceNo={race_no}"
     )
+
 
 
     html_res = requests.get(card_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
@@ -87,10 +90,11 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         }
         gql_headers = {
             "Content-Type": "application/json",
-            "Origin": "https://bet." + "hkjc.com",
-            "Referer": "https://bet." + "hkjc.com/",
+            "Origin": f"https://bet.{DOMAIN}",
+            "Referer": f"https://bet.{DOMAIN}/",
             "User-Agent": "Mozilla/5.0",
         }
+
 
 
         g_res = requests.post(HKJC_GRAPHQL_URL, json=payload, headers=gql_headers, timeout=10)
