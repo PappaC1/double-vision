@@ -2,7 +2,9 @@ import streamlit as st
 import requests
 import pandas as pd
 import re
+from io import StringIO
 from datetime import date, datetime
+
 
 try:
     import pdfplumber
@@ -69,7 +71,8 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     html_res = requests.get(card_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
     html_res.raise_for_status()
 
-    tables = pd.read_html(html_res.text)
+    tables = pd.read_html(StringIO(html_res.text))
+
     card_df = None
     for tbl in tables:
         cols = [str(c).strip() for c in tbl.columns]
