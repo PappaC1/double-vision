@@ -110,20 +110,19 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     except Exception:
         pass
 
-    def get_col(row, keys, default="-"):
+    def get_col(row, keys, default="-", exclude=None):
+        exclude = [e.lower() for e in (exclude or [])]
         for k in keys:
             for col_name in row.index:
-                if k.lower() == str(col_name).strip().lower():
-                    val = str(row[col_name]).strip()
-                    if val and val.lower() != "nan":
-                        return val
-        for k in keys:
-            for col_name in row.index:
-                if k.lower() in str(col_name).lower():
+                c_low = str(col_name).strip().lower()
+                if any(ex in c_low for ex in exclude):
+                    continue
+                if k.lower() in c_low:
                     val = str(row[col_name]).strip()
                     if val and val.lower() != "nan":
                         return val
         return default
+
 
 
     rows = []
@@ -133,7 +132,8 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         if not no_match:
             continue
         no_str = no_match.group(1)
-        horse_name = get_col(r, ["Horse"], "-")
+        horse_name = get_col(r, ["Horse"], "-", exclude=["no"])
+
         wgt = get_col(r, ["Wt", "Wgt"], "-")
         jockey = get_col(r, ["Jockey"], "-")
         draw = get_col(r, ["Draw", "Dr"], "-")
