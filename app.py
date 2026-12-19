@@ -110,18 +110,30 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     except Exception:
         pass
 
+        def get_col(row, keys, default="-"):
+        for k in keys:
+            for col_name in row.index:
+                if k.lower() in str(col_name).lower():
+                    val = str(row[col_name]).strip()
+                    if val and val.lower() != "nan":
+                        return val
+        return default
+
     rows = []
     for _, r in card_df.iterrows():
-        no_str = str(r.get("Horse No.", "")).strip()
-        if not no_str.isdigit():
+        raw_no = get_col(r, ["Horse No", "No."], "")
+        no_match = re.match(r"^(\d+)", raw_no.strip())
+        if not no_match:
             continue
-        horse_name = str(r.get("Horse", "-")).strip()
-        wgt = str(r.get("Wt.", "-")).strip()
-        jockey = str(r.get("Jockey", "-")).strip()
-        draw = str(r.get("Draw", "-")).strip()
-        trainer = str(r.get("Trainer", "-")).strip()
-        rtg = str(r.get("Rtg.", "-")).strip()
-        form = str(r.get("Last 6 Runs", "-")).strip()
+        no_str = no_match.group(1)
+        horse_name = get_col(r, ["Horse"], "-")
+        wgt = get_col(r, ["Wt", "Wgt"], "-")
+        jockey = get_col(r, ["Jockey"], "-")
+        draw = get_col(r, ["Draw", "Dr"], "-")
+        trainer = get_col(r, ["Trainer"], "-")
+        rtg = get_col(r, ["Rtg", "Rating"], "-")
+        form = get_col(r, ["Last 6", "Runs"], "-")
+
 
         scratched = "SCR" in horse_name.upper() or "WITHDRAWN" in horse_name.upper()
         win_node = win_map.get(no_str, {})
