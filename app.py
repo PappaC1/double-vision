@@ -352,12 +352,14 @@ with tab_hk:
 
 
 
-            st.dataframe(df[["No", "Draw", "Horse", "WIN", "PLA", "Flag", "Wgt", "Jockey", "Trainer"]], use_container_width=True, hide_index=True)
+            
             st.divider()
             st.markdown("#### 📋 HK Quick Pick & Copy")
             active = df[~df["Scratched"]]
             opts = [f"#{r['No']} {r['Horse']} (WIN {r['WIN']})" for _, r in active.iterrows()]
-            picked = st.multiselect("Top picks:", opts, default=opts[:3] if len(opts) >= 3 else opts, key=f"hk_pick_{d_str}_{hk_venue}_{hk_race_no}")
+            picked = st.multiselect("Top picks:", opts, default=[], key=f"hk_pick_{d_str}_{hk_venue}_{hk_race_no}")
+
+
             r_key = f"{hk_venue} R{hk_race_no}"
             line = f"{r_key} ({d_str}): " + (", ".join(picked) if picked else "None")
 
@@ -445,7 +447,8 @@ with tab_sa:
                 sa_key = f"{sa_track} R{sa_race_no}"
 
             st.divider()
-            sa_picked = st.multiselect("Select SA picks:", sa_opts, default=sa_opts[:3] if len(sa_opts) >= 3 else sa_opts, key=f"sa_pick_{sa_key}_{detected_mode}")
+            picked = st.multiselect("Top picks:", opts, default=[], key=f"hk_pick_{d_str}_{hk_venue}_{hk_race_no}")
+
             sa_line = f"{sa_key} ({sa_date.strftime('%Y-%m-%d')}): " + (", ".join(sa_picked) if sa_picked else "None")
             sb1, sb2 = st.columns(2)
             with sb1:
