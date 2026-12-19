@@ -310,8 +310,8 @@ with tab_hk:
                 st.warning(info)
                 return
 
-    def flag_runner(row): 
-    if row["Scratched"]:
+    def flag_runner(row):
+        if row["Scratched"]:
                     return ""
                 badges = []
                 w, h_no = row["WIN_NUM"], row["No"]
@@ -349,6 +349,7 @@ with tab_hk:
                 use_container_width=True,
                 hide_index=True,
             )
+
 
 
             st.dataframe(df[["No", "Draw", "Horse", "WIN", "PLA", "Flag", "Wgt", "Jockey", "Trainer"]], use_container_width=True, hide_index=True)
