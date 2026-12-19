@@ -12,7 +12,8 @@ except ImportError:
 
 st.set_page_config(page_title="HKJC & SA Racecard Hub", layout="wide")
 
-HKJC_GRAPHQL_URL = "".join(["https://", "https://hkjc.com", "/graphql/base/"])
+HKJC_GRAPHQL_URL = "https://info." + "https://hkjc.com"
+
 
 
 HKJC_QUERY = """
@@ -56,11 +57,11 @@ if "sa_formlines_bank" not in st.session_state:
 
 def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     slash_date = race_date.replace("-", "/")
-    card_url = "".join([
-        "https://",
-        "https://hkjc.com",
-        f"/en-us/local/information/racecard?racedate={slash_date}&Racecourse={venue}&RaceNo={race_no}",
-    ])
+    card_url = (
+        "https://racing."
+        + f"https://hkjc.com{slash_date}&Racecourse={venue}&RaceNo={race_no}"
+    )
+
 
     html_res = requests.get(card_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
     html_res.raise_for_status()
@@ -86,10 +87,11 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         }
         gql_headers = {
             "Content-Type": "application/json",
-            "Origin": "".join(["https://", "https://hkjc.com"]),
-            "Referer": "".join(["https://", "https://hkjc.com"]),
+            "Origin": "https://bet." + "hkjc.com",
+            "Referer": "https://bet." + "hkjc.com/",
             "User-Agent": "Mozilla/5.0",
         }
+
 
         g_res = requests.post(HKJC_GRAPHQL_URL, json=payload, headers=gql_headers, timeout=10)
         if g_res.ok:
