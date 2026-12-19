@@ -478,6 +478,7 @@ with tab_sa:
             sa_picked = st.multiselect("Select SA picks:", sa_opts, default=[], key=f"sa_pick_{sa_key}_{detected_mode}")
 
 
+
             sa_line = f"{sa_key} ({sa_date.strftime('%Y-%m-%d')}): " + (", ".join(sa_picked) if sa_picked else "None")
             sb1, sb2 = st.columns(2)
             with sb1:
