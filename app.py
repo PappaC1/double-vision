@@ -310,7 +310,7 @@ with tab_hk:
                 st.warning(info)
                 return
 
-    def flag_runner(row):
+     def flag_runner(row):
                 if row["Scratched"]:
                     return ""
                 badges = []
