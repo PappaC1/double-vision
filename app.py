@@ -113,11 +113,18 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     def get_col(row, keys, default="-"):
         for k in keys:
             for col_name in row.index:
+                if k.lower() == str(col_name).strip().lower():
+                    val = str(row[col_name]).strip()
+                    if val and val.lower() != "nan":
+                        return val
+        for k in keys:
+            for col_name in row.index:
                 if k.lower() in str(col_name).lower():
                     val = str(row[col_name]).strip()
                     if val and val.lower() != "nan":
                         return val
         return default
+
 
     rows = []
     for _, r in card_df.iterrows():
