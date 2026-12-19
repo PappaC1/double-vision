@@ -110,7 +110,7 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
     except Exception:
         pass
 
-        def get_col(row, keys, default="-"):
+    def get_col(row, keys, default="-"):
         for k in keys:
             for col_name in row.index:
                 if k.lower() in str(col_name).lower():
