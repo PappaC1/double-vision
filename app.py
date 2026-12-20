@@ -227,7 +227,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Flexible) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
     fg_stream_re = re.compile(
-        r"(?:^|\s)(?P<no>\d{1,2})\s+"
+        r"(?:^|\s|\.)(?P<no>\d{1,2})\s+"
         r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{1,}(?:\s+[A-Z0-9\'\-\(\)]{1,}){0,4})\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
@@ -235,8 +235,9 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"(?:(?P<equip>[A-Z]{1,4}(?:\s+[A-Z]{1,4})?)\s+)?"
         r"(?P<wgt>\d{2}(?:\.\d)?)(?:\s*-\d(?:\.\d)?)?\s+"
         r"(?P<draw>\d{1,2})\s+"
-        r"(?P<trainer>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2})\s+"
-        r"(?P<jockey>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2}|Scratched)"
+        r"(?P<trainer>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+\s+(?:V'D\s+|Van\s+|De\s+|Du\s+|Le\s+|Mc|Mac)?[A-Z][a-zA-Z\.\'\-]+)\s+"
+        r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-zA-Z\.\'\-]+){1,2}|Scratched)"
+        r"(?:\s*-\d(?:\.\d)?)?"
     )
 
     fg_rows = []
@@ -263,6 +264,9 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         })
 
     if fg_rows:
+        df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
+        return df, "Formgrids Racecard"
+
         df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
         return df, "Formgrids Racecard"
 
