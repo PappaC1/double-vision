@@ -66,9 +66,11 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         f"?racedate={slash_date}&Racecourse={venue}&RaceNo={race_no}"
     )
 
-
-
-    html_res = requests.get(card_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    html_res = requests.get(card_url, headers=headers, timeout=15)
     html_res.raise_for_status()
 
     tables = pd.read_html(StringIO(html_res.text))
@@ -82,33 +84,45 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
             break
 
     if card_df is None or card_df.empty:
-        return None, f"No HKJC racecard published for {venue} R{race_no} on {race_date}. Try Sunday 2026-12-20 (ST) or Wednesday 2026-12-23 (HV)."
+        return None, f"No HKJC racecard published for {venue} R{race_no} on {race_date}."
 
     win_map, pla_map = {}, {}
+    odds_status = ""
     try:
         payload = {
             "operationName": "racing",
-            "variables": {"date": race_date, "venueCode": venue, "raceNo": race_no, "oddsTypes": ["WIN", "PLA"]},
+            "variables": {
+                "date": race_date,
+                "venueCode": venue,
+                "raceNo": race_no,
+                "oddsTypes": ["WIN", "PLA"],
+            },
             "query": HKJC_QUERY,
         }
         gql_headers = {
             "Content-Type": "application/json",
             "Origin": f"https://bet.{DOMAIN}",
             "Referer": f"https://bet.{DOMAIN}/",
-            "User-Agent": "Mozilla/5.0",
+            "User-Agent": headers["User-Agent"],
         }
-
-
-
         g_res = requests.post(HKJC_GRAPHQL_URL, json=payload, headers=gql_headers, timeout=10)
         if g_res.ok:
-            meetings = g_res.json().get("data", {}).get("raceMeetings", [])
+            data = g_res.json()
+            meetings = data.get("data", {}).get("raceMeetings", [])
             if meetings:
-                pools = {p["oddsType"]: p["oddsNodes"] for p in meetings[0].get("pmPools", [])}
-                win_map = {str(n["combString"]): n for n in pools.get("WIN", [])}
-                pla_map = {str(n["combString"]): n["oddsValue"] for n in pools.get("PLA", [])}
-    except Exception:
-        pass
+                pools = {p["oddsType"]: p.get("oddsNodes", []) for p in meetings[0].get("pmPools", [])}
+                for n in pools.get("WIN", []):
+                    key = str(int(n["combString"])) if str(n.get("combString", "")).isdigit() else str(n.get("combString"))
+                    win_map[key] = n
+                for n in pools.get("PLA", []):
+                    key = str(int(n["combString"])) if str(n.get("combString", "")).isdigit() else str(n.get("combString"))
+                    pla_map[key] = n.get("oddsValue")
+            if not win_map:
+                odds_status = " (Pools closed or no live odds returned)"
+        else:
+            odds_status = f" (Odds API HTTP {g_res.status_code})"
+    except Exception as e:
+        odds_status = f" (Odds fetch blocked/failed: {type(e).__name__})"
 
     def get_col(row, keys, default="-", exclude=None):
         exclude = [e.lower() for e in (exclude or [])]
@@ -123,15 +137,13 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
                         return val
         return default
 
-
-
     rows = []
     for _, r in card_df.iterrows():
         raw_no = get_col(r, ["Horse No", "No."], "")
         no_match = re.match(r"^(\d+)", raw_no.strip())
         if not no_match:
             continue
-        no_str = no_match.group(1)
+        no_str = str(int(no_match.group(1)))
         horse_name = get_col(r, ["Horse"], "-", exclude=["no"])
 
         wgt = get_col(r, ["Wt", "Wgt"], "-")
@@ -141,13 +153,12 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         rtg = get_col(r, ["Rtg", "Rating"], "-")
         form = get_col(r, ["Last 6", "Runs"], "-")
 
-
         scratched = "SCR" in horse_name.upper() or "WITHDRAWN" in horse_name.upper()
         win_node = win_map.get(no_str, {})
         raw_win = win_node.get("oddsValue")
         win_num = None if scratched else parse_float(raw_win)
         win_val = "SCR" if scratched else (str(raw_win) if raw_win is not None else "-")
-        pla_val = "SCR" if scratched else str(pla_map.get(no_str, "-"))
+        pla_val = "SCR" if scratched else (str(pla_map[no_str]) if pla_map.get(no_str) is not None else "-")
         fav_flag = "🔥" if win_node.get("hotFavourite") and not scratched else ""
 
         rows.append({
@@ -167,8 +178,9 @@ def fetch_hkjc_race(race_date: str, venue: str, race_no: int):
         return None, f"Could not parse runners for {venue} R{race_no} on {race_date}."
 
     df = pd.DataFrame(rows).sort_values("No").reset_index(drop=True)
-    meta = f"{venue} R{race_no} — HKJC Racecard ({race_date})"
+    meta = f"{venue} R{race_no} — HKJC Racecard ({race_date}){odds_status}"
     return df, meta
+
 
 def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     raw_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
@@ -190,16 +202,11 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
             r"(?P<dr>\d{1,2})\s+"
             r"(?P<wgt>\d{2}(?:\.\d)?(?:\*\d+(?:\.\d)?)?)$"
         )
-
         for ln in raw_lines:
             hm = header_re.match(ln)
             if hm:
-                current_meeting = (
-                    f"{hm.group('date')} {hm.group('venue').strip()} "
-                    f"({hm.group('dist')}m) — Winner: {hm.group('winner').strip()} [{hm.group('pct')}]"
-                )
+                current_meeting = f"{hm.group('date')} {hm.group('venue').strip()} ({hm.group('dist')}m) — Winner: {hm.group('winner').strip()} [{hm.group('pct')}]"
                 continue
-
             rm = runner_re.match(ln)
             if rm:
                 wgt_clean = parse_float(rm.group("wgt").split("*")[0]) or 0.0
@@ -212,22 +219,21 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
                     "Wgt": wgt_clean,
                     "Ref Race": current_meeting or "-",
                 })
-
         if form_rows:
             df = pd.DataFrame(form_rows).drop_duplicates().reset_index(drop=True)
             df.insert(0, "No", range(1, len(df) + 1))
             return df, "Formgrids Formlines"
 
-    # --- MODE B: Formgrids 'Racecard' (Single-line OR Multi-line Mobile Paste) ---
+    # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Flexible) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
     fg_stream_re = re.compile(
-        r"\b(?P<no>\d{1,2})\s+"
-        r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{2,}(?:\s+[A-Z0-9\'\-\(\)]{2,}){0,3})\s+"
+        r"(?:^|\s)(?P<no>\d{1,2})\s+"
+        r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{1,}(?:\s+[A-Z0-9\'\-\(\)]{1,}){0,4})\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
         r"(?P<age_sex>\d{1,2}\s*[fcgshmFCGSHM])\s+"
-        r"(?:(?P<equip>[A-Z]{1,3}(?:\s+[A-Z]{1,3})?)\s+)?"
-        r"(?P<wgt>\d{2}(?:\.\d)?)\s+"
+        r"(?:(?P<equip>[A-Z]{1,4}(?:\s+[A-Z]{1,4})?)\s+)?"
+        r"(?P<wgt>\d{2}(?:\.\d)?)(?:\s*-\d(?:\.\d)?)?\s+"
         r"(?P<draw>\d{1,2})\s+"
         r"(?P<trainer>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2})\s+"
         r"(?P<jockey>[A-Z][a-zA-Z\.\'\-]+(?:\s+[A-Z][a-zA-Z\.\'\-]+){0,2}|Scratched)"
@@ -256,7 +262,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
             "Jockey / Trainer / Notes": f"J: {m.group('jockey').strip()} | T: {m.group('trainer').strip()}",
         })
 
-    if len(fg_rows) >= 2:
+    if fg_rows:
         df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
         return df, "Formgrids Racecard"
 
@@ -286,14 +292,8 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
                 "Trainer": "-",
                 "Jockey": "-",
                 "Odds": odds_match.group(1) if odds_match else "-",
-                "Jockey / Trainer / Notes": (rest[:odds_match.start()].strip() if odds_match else rest) or "-",
-            })
 
-    if not rows:
-        return pd.DataFrame(), "Unknown"
-    return pd.DataFrame(rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "SA Racecard"
-
-    return pd.DataFrame(rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "SA Racecard"
+    
 st.title("🏇 Dual Racecard Hub: HK & South Africa")
 tab_hk, tab_sa = st.tabs(["🇭🇰 Hong Kong (Live HKJC)", "🇿🇦 South Africa (Parser & Formlines)"])
 
