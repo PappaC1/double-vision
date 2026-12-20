@@ -272,7 +272,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"^\s*(?P<no>\d{1,2})[\.\)\s]+(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,26}?)\s+"
         r"\((?P<draw>\d{1,2})\)\s+(?P<wgt>\d{2}(?:\.\d)?)(?:\s+(?P<mr>\d{2,3}))?(?:\s+(?P<rest>.*))?$"
     )
-        for line in raw_lines:
+    for line in raw_lines:
         if any(skip in line.upper() for skip in ["COPYRIGHT", "FORMGRIDS", "PRIVACY", "COOKIE", "DISCLAIMER", "ADVERTISE"]):
             continue
         m = cf_pattern.match(line)
