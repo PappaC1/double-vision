@@ -227,7 +227,8 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Flexible) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
     fg_stream_re = re.compile(
-        r"(?:^|\s|\.\d{1,3})(?P<no>\d{1,2})\s+"
+        r"(?:(?<=\s)|(?<=^)|(?<=\.\d{3})|(?<=\.\d{2})|(?<=\.\d)|(?<=0\d{2})|(?<=0\d))"
+        r"(?P<no>\d{1,2})\s+"
         r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{1,}(?:\s+[A-Z0-9\'\-\(\)]{1,}){0,4})\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
