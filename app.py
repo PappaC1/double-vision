@@ -272,7 +272,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"^\s*(?P<no>\d{1,2})[\.\)\s]+(?P<horse>[A-Z][A-Z0-9\s\'\-\(\)\.]{2,26}?)\s+"
         r"\((?P<draw>\d{1,2})\)\s+(?P<wgt>\d{2}(?:\.\d)?)(?:\s+(?P<mr>\d{2,3}))?(?:\s+(?P<rest>.*))?$"
     )
-    for line in raw_lines:
+        for line in raw_lines:
         if any(skip in line.upper() for skip in ["COPYRIGHT", "FORMGRIDS", "PRIVACY", "COOKIE", "DISCLAIMER", "ADVERTISE"]):
             continue
         m = cf_pattern.match(line)
@@ -292,6 +292,43 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
                 "Trainer": "-",
                 "Jockey": "-",
                 "Odds": odds_match.group(1) if odds_match else "-",
+                "Jockey / Trainer / Notes": (rest[:odds_match.start()].strip() if odds_match else rest) or "-",
+            })
+
+    if rows:
+        return pd.DataFrame(rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True), "SA Racecard"
+
+    # --- MODE D: Individual Horse Past Runs ---
+    past_run_re = re.compile(
+        r"^(?P<trk>[A-Z]{1,3})\s+(?P<days>\d+)\s+(?P<dt>\d{2}\.\d{2}\.\d{2})\s+"
+        r"(?P<going>[A-Z]+)\s+(?P<cls>\S+)\s+(?P<dist>\d{3,4})\s+(?P<jock>.+?)\s+"
+        r"(?P<wgt>\d{2}(?:\.\d)?)\s+(?P<equip>[A-Z-]+)\s+(?P<dr>\d{1,2})\s+"
+        r"(?P<pos_400>-?\d+)\s+(?P<fin>\d{1,2})\s+(?P<lbh>\d+(?:\.\d+)?)$"
+    )
+    past_rows = []
+    for i, ln in enumerate(raw_lines):
+        pm = past_run_re.match(ln)
+        if pm:
+            next_ln = raw_lines[i + 1] if i + 1 < len(raw_lines) else "-"
+            past_rows.append({
+                "No": len(past_rows) + 1,
+                "Draw": pm.group("dr"),
+                "Horse": f"{pm.group('dt')} {pm.group('trk')} {pm.group('dist')}m",
+                "Days": int(pm.group("days")),
+                "MR": 0,
+                "MR (HFM)": f"Fin {pm.group('fin')} ({pm.group('lbh')}L)",
+                "Wgt": pm.group("wgt"),
+                "Equip": pm.group("equip"),
+                "Trainer": "-",
+                "Jockey": pm.group("jock"),
+                "Odds": "-",
+                "Jockey / Trainer / Notes": next_ln,
+            })
+
+    if past_rows:
+        return pd.DataFrame(past_rows), "Horse Past Runs"
+
+    return pd.DataFrame(), "Unknown"
 
     
 st.title("🏇 Dual Racecard Hub: HK & South Africa")
