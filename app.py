@@ -228,7 +228,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Anchor Parser) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
     anchor_re = re.compile(
-        r"(?P<prefix>(?:^|\s|\.\d{1,3})\d{1,2}\s+[A-Z][A-Z0-9\'\-\(\)\s]{1,35}?)\s+"
+        r"(?P<prefix>(?:^|\s|\.\d{1,4})\d{1,2}\s+[A-Z][A-Z0-9\'\-\(\)\s]{1,35}?)\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s*)?"
         r"(?P<age_sex>\d{1,2}\s*[fcgshmFCGSHM])\s+"
@@ -236,7 +236,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"(?P<wgt>\d{2}(?:\.\d)?)(?:\s*-\d(?:\.\d)?)?\s+"
         r"(?P<draw>\d{1,2})\s+"
         r"(?P<trainer>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+\s+(?:V'D\s+|Van\s+|De\s+|Du\s+|Le\s+|Mc|Mac)?[A-Z][a-zA-Z\.\'\-]+)\s+"
-        r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-zA-Z\.\'\-]+){1,2}|Scratched|SCR)"
+        r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-z]+){1,2}|Scratched|SCR)"
         r"(?P<claim>\s*-\d(?:\.\d)?)?"
     )
 
@@ -244,7 +244,8 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     for m in anchor_re.finditer(flat_blob):
         prefix = m.group("prefix").strip()
         # Strip leading form-digit fragments (e.g. '.8011 WEST MONROE' -> '11', 'WEST MONROE')
-        prefix = re.sub(r"^\.\d{1,3}", "", prefix).strip()
+        prefix = re.sub(r"^\.\d{1,4}", "", prefix).strip()
+
         hm = re.match(r"^(?P<no>\d{1,2})\s+(?P<horse>.+)$", prefix)
         if not hm:
             continue
