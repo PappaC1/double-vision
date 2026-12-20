@@ -232,7 +232,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s*)?"
         r"(?P<age_sex>\d{1,2}\s*[fcgshmFCGSHM])\s+"
-        r"(?:(?P<equip>[A-Z]{1,4}(?:\s+[A-Z]{1,4})?)\s+)?"
+        r"(?:(?P<equip>[A-Z]{1,4}(?:\s+[A-Z]{1,4})?)\s*)?"
         r"(?P<wgt>\d{2}(?:\.\d)?)(?:\s*-\d(?:\.\d)?)?\s+"
         r"(?P<draw>\d{1,2})\s+"
         r"(?P<trainer>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+\s+(?:V'D\s+|Van\s+|De\s+|Du\s+|Le\s+|Mc|Mac)?[A-Z][a-zA-Z\.\'\-]+)\s+"
@@ -243,9 +243,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     fg_rows = []
     for m in anchor_re.finditer(flat_blob):
         prefix = m.group("prefix").strip()
-        # Strip leading form-digit fragments (e.g. '.8011 WEST MONROE' -> '11', 'WEST MONROE')
         prefix = re.sub(r"^\.\d{1,4}", "", prefix).strip()
-
         hm = re.match(r"^(?P<no>\d{1,2})\s+(?P<horse>.+)$", prefix)
         if not hm:
             continue
@@ -284,6 +282,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     if fg_rows:
         df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
         return df, "Formgrids Racecard"
+
    
 
     # --- MODE C: Computaform PDF & Generic Racecard Fallback ---
