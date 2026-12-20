@@ -227,7 +227,7 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
     # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Flexible) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
     fg_stream_re = re.compile(
-        r"(?:^|\s|\.)(?P<no>\d{1,2})\s+"
+        r"(?:^|\s|\.\d{1,3})(?P<no>\d{1,2})\s+"
         r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{1,}(?:\s+[A-Z0-9\'\-\(\)]{1,}){0,4})\s+"
         r"(?P<days>\d{1,3})\s+"
         r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
@@ -237,8 +237,9 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         r"(?P<draw>\d{1,2})\s+"
         r"(?P<trainer>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+\s+(?:V'D\s+|Van\s+|De\s+|Du\s+|Le\s+|Mc|Mac)?[A-Z][a-zA-Z\.\'\-]+)\s+"
         r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-zA-Z\.\'\-]+){1,2}|Scratched)"
-        r"(?:\s*-\d(?:\.\d)?)?"
+        r"(?P<claim>\s*-\d(?:\.\d)?)?"
     )
+
 
     fg_rows = []
     for m in fg_stream_re.finditer(flat_blob):
@@ -248,6 +249,11 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         mr_val = int(m.group("mr")) if m.group("mr") else 0
         hfm_val = m.group("hfm")
         mr_display = f"{mr_val} ({hfm_val})" if (mr_val and hfm_val) else (str(mr_val) if mr_val else "-")
+
+        jockey_clean = re.sub(r"-\d*(?:\.\d)?$", "", m.group("jockey")).strip()
+        if m.group("claim"):
+            jockey_clean = f"{jockey_clean} ({m.group('claim').strip()})"
+
         fg_rows.append({
             "No": no,
             "Draw": m.group("draw"),
@@ -258,17 +264,17 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
             "Wgt": m.group("wgt"),
             "Equip": (m.group("equip") or "-").strip(),
             "Trainer": m.group("trainer").strip(),
-            "Jockey": m.group("jockey").strip(),
+            "Jockey": jockey_clean,
             "Odds": "-",
-            "Jockey / Trainer / Notes": f"J: {m.group('jockey').strip()} | T: {m.group('trainer').strip()}",
+            "Jockey / Trainer / Notes": f"J: {jockey_clean} | T: {m.group('trainer').strip()}",
         })
+
 
     if fg_rows:
         df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
         return df, "Formgrids Racecard"
 
-        df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
-        return df, "Formgrids Racecard"
+        
 
     # --- MODE C: Computaform PDF & Generic Racecard Fallback ---
     rows = []
