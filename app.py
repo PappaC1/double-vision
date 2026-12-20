@@ -224,29 +224,35 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
             df.insert(0, "No", range(1, len(df) + 1))
             return df, "Formgrids Formlines"
 
-    # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Flexible) ---
+    
+    # --- MODE B: Formgrids 'Racecard' (Mobile & Desktop Anchor Parser) ---
     flat_blob = re.sub(r"\s+", " ", raw_text)
-    fg_stream_re = re.compile(
-        r"(?:(?<=\s)|(?<=^)|(?<=\.\d{3})|(?<=\.\d{2})|(?<=\.\d)|(?<=0\d{2})|(?<=0\d))"
-        r"(?P<no>\d{1,2})\s+"
-        r"(?P<horse>[A-Z][A-Z0-9\'\-\(\)]{1,}(?:\s+[A-Z0-9\'\-\(\)]{1,}){0,4})\s+"
+    anchor_re = re.compile(
+        r"(?P<prefix>(?:^|\s|\.\d{1,3})\d{1,2}\s+[A-Z][A-Z0-9\'\-\(\)\s]{1,35}?)\s+"
         r"(?P<days>\d{1,3})\s+"
-        r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s+)?"
+        r"(?:(?P<mr>\d{2,3})(?:\s*\((?P<hfm>\d{2,3})\))?\s*)?"
         r"(?P<age_sex>\d{1,2}\s*[fcgshmFCGSHM])\s+"
         r"(?:(?P<equip>[A-Z]{1,4}(?:\s+[A-Z]{1,4})?)\s+)?"
         r"(?P<wgt>\d{2}(?:\.\d)?)(?:\s*-\d(?:\.\d)?)?\s+"
         r"(?P<draw>\d{1,2})\s+"
         r"(?P<trainer>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+\s+(?:V'D\s+|Van\s+|De\s+|Du\s+|Le\s+|Mc|Mac)?[A-Z][a-zA-Z\.\'\-]+)\s+"
-        r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-zA-Z\.\'\-]+){1,2}|Scratched)"
+        r"(?P<jockey>(?:[A-Z]\s+){1,2}[A-Z][a-zA-Z\.\'\-]+|[A-Z][a-zA-Z\.\'\-]+(?:\s+(?:Van\s+|De\s+|Du\s+|Le\s+|V'D\s+)?[A-Z][a-zA-Z\.\'\-]+){1,2}|Scratched|SCR)"
         r"(?P<claim>\s*-\d(?:\.\d)?)?"
     )
 
-
     fg_rows = []
-    for m in fg_stream_re.finditer(flat_blob):
-        no = int(m.group("no"))
+    for m in anchor_re.finditer(flat_blob):
+        prefix = m.group("prefix").strip()
+        # Strip leading form-digit fragments (e.g. '.8011 WEST MONROE' -> '11', 'WEST MONROE')
+        prefix = re.sub(r"^\.\d{1,3}", "", prefix).strip()
+        hm = re.match(r"^(?P<no>\d{1,2})\s+(?P<horse>.+)$", prefix)
+        if not hm:
+            continue
+        no = int(hm.group("no"))
         if no < 1 or no > 24:
             continue
+
+        horse_name = hm.group("horse").strip()
         mr_val = int(m.group("mr")) if m.group("mr") else 0
         hfm_val = m.group("hfm")
         mr_display = f"{mr_val} ({hfm_val})" if (mr_val and hfm_val) else (str(mr_val) if mr_val else "-")
@@ -255,10 +261,14 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
         if m.group("claim"):
             jockey_clean = f"{jockey_clean} ({m.group('claim').strip()})"
 
+        is_scr = "SCRATCHED" in jockey_clean.upper() or "SCRATCHED" in horse_name.upper()
+        if is_scr and "(SCR)" not in horse_name:
+            horse_name = f"{horse_name} (SCR)"
+
         fg_rows.append({
             "No": no,
             "Draw": m.group("draw"),
-            "Horse": m.group("horse").strip(),
+            "Horse": horse_name,
             "Days": int(m.group("days")),
             "MR": mr_val,
             "MR (HFM)": mr_display,
@@ -270,12 +280,10 @@ def parse_sa_text(raw_text: str) -> tuple[pd.DataFrame, str]:
             "Jockey / Trainer / Notes": f"J: {jockey_clean} | T: {m.group('trainer').strip()}",
         })
 
-
     if fg_rows:
         df = pd.DataFrame(fg_rows).drop_duplicates(subset=["No"]).sort_values("No").reset_index(drop=True)
         return df, "Formgrids Racecard"
-
-        
+   
 
     # --- MODE C: Computaform PDF & Generic Racecard Fallback ---
     rows = []
